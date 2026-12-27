@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Context path="/lifelink" reloadable="true">
+    <!-- Cookie processor supporting SameSite=Lax on Apache Tomcat 9 -->
+    <CookieProcessor sameSiteCookies="lax" />
+</Context>

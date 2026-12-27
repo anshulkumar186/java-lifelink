@@ -1,0 +1,12 @@
+# ============================================================
+# LifeLink JDBC Database Configuration (TEMPLATE)
+# Copy this file to db.properties and enter your MySQL password:
+#   cp src/main/resources/db.properties.example src/main/resources/db.properties
+#
+# Or override via environment variables:
+#   LIFELINK_DB_URL, LIFELINK_DB_USER, LIFELINK_DB_PASSWORD
+# ============================================================
+db.driver=com.mysql.cj.jdbc.Driver
+db.url=jdbc:mysql://localhost:3306/lifelink?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Kolkata&characterEncoding=UTF-8
+db.username=root
+db.password=YOUR_MYSQL_PASSWORD

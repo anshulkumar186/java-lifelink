@@ -1,0 +1,12 @@
+# ============================================================
+# LifeLink PRODUCTION JDBC Configuration Template
+# Store OUTSIDE the WAR (e.g. /etc/lifelink/db-prod.properties)
+# and protect with: chmod 600 /etc/lifelink/db-prod.properties
+#
+# Point Tomcat 9 to this file in $CATALINA_BASE/bin/setenv.sh:
+#   export CATALINA_OPTS="$CATALINA_OPTS -Dlifelink.config.file=/etc/lifelink/db-prod.properties"
+# ============================================================
+db.driver=com.mysql.cj.jdbc.Driver
+db.url=jdbc:mysql://YOUR_DB_HOST:3306/lifelink?useSSL=true&requireSSL=true&serverTimezone=Asia/Kolkata&characterEncoding=UTF-8
+db.username=lifelink_app
+db.password=REPLACE_WITH_STRONG_UNIQUE_PASSWORD
