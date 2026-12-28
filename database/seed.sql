@@ -24,7 +24,7 @@ SET FOREIGN_KEY_CHECKS = 1;
 -- 1. USERS (1 Admin + 10 Donors + 4 Requesters = 15 users)
 -- ------------------------------------------------------------
 INSERT INTO users (user_id, full_name, email, password_hash, phone, city, role, is_active) VALUES
-(1,  'Dr. Meera Nair',   'admin@lifelink.org',           'pbkdf2$120000$77j6g6zRmDnZI2AYUXrnAw==$JXY/Cue6VnWuF1nfNipvX2brAc0fOPV7wpn3mc8Y4Zs=', '9810000001', 'Delhi',     'ADMIN',     1),
+(1,  'Dr. Meeran Nair',   'admin@lifelink.org',           'pbkdf2$120000$77j6g6zRmDnZI2AYUXrnAw==$JXY/Cue6VnWuF1nfNipvX2brAc0fOPV7wpn3mc8Y4Zs=', '9810000001', 'Delhi',     'ADMIN',     1),
 
 (2,  'Aarav Sharma',     'aarav.sharma@example.com',     'pbkdf2$120000$k+s6vY6l5SkeXyyaJ92FwA==$pzKw+gPRVwBS3NwAz0WbkJwI/CuImPkBFM98QoQN+oo=', '9811110001', 'Delhi',     'DONOR',     1),
 (3,  'Priya Verma',      'priya.verma@example.com',      'pbkdf2$120000$k+s6vY6l5SkeXyyaJ92FwA==$pzKw+gPRVwBS3NwAz0WbkJwI/CuImPkBFM98QoQN+oo=', '9822220002', 'Mumbai',    'DONOR',     1),
