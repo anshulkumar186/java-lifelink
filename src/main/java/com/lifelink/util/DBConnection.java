@@ -1,16 +1,18 @@
 
 package com.lifelink.util;
 
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
+
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.Properties;
 
 /**
- * Centralized JDBC connection utility.
+ * Centralized JDBC connection utility backed by a connection pool.
  *
  * Configuration priority:
  * 1. Environment variables
@@ -26,6 +28,7 @@ public final class DBConnection {
     private static final String URL;
     private static final String USERNAME;
     private static final String PASSWORD;
+    private static final HikariDataSource POOL;
 
     static {
 
@@ -123,10 +126,35 @@ public final class DBConnection {
                     "MySQL JDBC driver not found: " + DRIVER
             );
         }
+
+        POOL = createPool();
     }
 
     // Private constructor
     private DBConnection() {
+    }
+
+    private static HikariDataSource createPool() {
+
+        HikariConfig config = new HikariConfig();
+
+        config.setPoolName("LifeLink");
+        config.setDriverClassName(DRIVER);
+        config.setJdbcUrl(URL);
+        config.setUsername(USERNAME);
+        config.setPassword(PASSWORD);
+
+        config.setMaximumPoolSize(5);
+        config.setMinimumIdle(2);
+        config.setConnectionTimeout(10_000);
+
+        // Replace connections before a cloud database drops them as idle
+        config.setMaxLifetime(15 * 60_000);
+
+        // Let the app start, and recover later, if the database is down
+        config.setInitializationFailTimeout(-1);
+
+        return new HikariDataSource(config);
     }
 
     /**
@@ -175,16 +203,20 @@ public final class DBConnection {
     }
 
     /**
-     * Opens a new JDBC connection.
+     * Borrows a connection from the pool.
+     * Callers must close it (try-with-resources) to return it to the pool.
      */
     public static Connection getConnection()
             throws SQLException {
 
-        return DriverManager.getConnection(
-                URL,
-                USERNAME,
-                PASSWORD
-        );
+        return POOL.getConnection();
+    }
+
+    /**
+     * Closes every pooled connection when the application stops.
+     */
+    static void closePool() {
+        POOL.close();
     }
 
     /**
@@ -204,4 +236,3 @@ public final class DBConnection {
         }
     }
 }
-
