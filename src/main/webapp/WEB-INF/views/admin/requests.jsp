@@ -171,7 +171,8 @@
                 <select id="fulfillDonorId" name="donorId" class="form-control" required>
                     <option value="">-- Select Donor --</option>
                     <c:forEach var="d" items="${allDonors}">
-                        <option value="${d.donorId}">
+                        <option value="${d.donorId}" data-blood-group="<c:out value='${d.bloodGroup}'/>"
+                                data-can-donate="${d.available && d.userActive}">
                             <c:out value="${d.fullName}" /> (<c:out value="${d.bloodGroup}" /> - <c:out value="${d.city}" />)
                         </option>
                     </c:forEach>

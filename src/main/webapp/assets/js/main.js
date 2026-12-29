@@ -148,9 +148,15 @@
         document.getElementById('fulfillUnits').value = Math.min(units || 1, 5);
         const donorSelect = document.getElementById('fulfillDonorId');
         if (donorSelect) {
-            if (suggestedDonorId) {
-                donorSelect.value = suggestedDonorId;
-            } else {
+            // Offer only active, available donors with a compatible group (the server checks again)
+            Array.from(donorSelect.options).slice(1).forEach(function (opt) {
+                const compatible = ['A', 'B', '+'].every(function (antigen) {
+                    return !opt.dataset.bloodGroup.includes(antigen) || bloodGroup.includes(antigen);
+                });
+                opt.disabled = opt.hidden = !compatible || opt.dataset.canDonate !== 'true';
+            });
+            donorSelect.value = suggestedDonorId || '';
+            if (donorSelect.selectedIndex < 0 || donorSelect.options[donorSelect.selectedIndex].disabled) {
                 donorSelect.selectedIndex = 0;
             }
         }

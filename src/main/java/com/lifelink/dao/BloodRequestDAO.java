@@ -1,6 +1,8 @@
 package com.lifelink.dao;
 
 import com.lifelink.model.BloodRequest;
+import com.lifelink.model.Donor;
+import com.lifelink.util.BloodCompatibility;
 import com.lifelink.util.DBConnection;
 import com.lifelink.util.ValidationUtil;
 
@@ -11,8 +13,10 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Types;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * JDBC Data Access Object for the blood_requests table.
@@ -178,8 +182,20 @@ public class BloodRequestDAO {
         }
     }
 
-    public boolean updateStatusAndNotes(int requestId, String status, String adminNotes) throws SQLException {
-        String sql = "UPDATE blood_requests SET status = ?, admin_notes = ? WHERE request_id = ?";
+    /** Approves a request. Returns false unless it is still PENDING. */
+    public boolean approve(int requestId, String adminNotes) throws SQLException {
+        return updateStatusAndNotes("UPDATE blood_requests SET status = ?, admin_notes = ? "
+                + "WHERE request_id = ? AND status = 'PENDING'", requestId, "APPROVED", adminNotes);
+    }
+
+    /** Rejects a request. Returns false unless it is still open (PENDING or APPROVED). */
+    public boolean reject(int requestId, String adminNotes) throws SQLException {
+        return updateStatusAndNotes("UPDATE blood_requests SET status = ?, admin_notes = ? "
+                + "WHERE request_id = ? AND status IN ('PENDING', 'APPROVED')", requestId, "REJECTED", adminNotes);
+    }
+
+    private boolean updateStatusAndNotes(String sql, int requestId, String status, String adminNotes)
+            throws SQLException {
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, status);
@@ -191,11 +207,14 @@ public class BloodRequestDAO {
 
     /**
      * Atomically fulfills a blood request, logs the completed donation,
-     * and updates the donor's last_donation_date.
+     * and updates the donor's last_donation_date. The request and donor rows stay locked
+     * until commit, so simultaneous submissions cannot both succeed.
+     *
+     * @return empty on success, otherwise the reason nothing was changed
      */
-    public boolean fulfillRequestWithDonation(int requestId, int donorId, int unitsDonated,
-                                              Date donationDate, String remarks,
-                                              int adminUserId, String adminNotes) throws SQLException {
+    public Optional<String> fulfillRequestWithDonation(int requestId, int donorId, int unitsDonated,
+                                                       Date donationDate, String remarks,
+                                                       int adminUserId, String adminNotes) throws SQLException {
         Connection conn = null;
         try {
             conn = DBConnection.getConnection();
@@ -212,7 +231,7 @@ public class BloodRequestDAO {
                 try (ResultSet rs = ps.executeQuery()) {
                     if (!rs.next()) {
                         conn.rollback();
-                        return false;
+                        return Optional.of("Request not found.");
                     }
                     bloodGroup = rs.getString("blood_group");
                     hospitalName = rs.getString("hospital_name");
@@ -221,9 +240,26 @@ public class BloodRequestDAO {
                 }
             }
 
-            if ("CANCELLED".equalsIgnoreCase(currentStatus) || "REJECTED".equalsIgnoreCase(currentStatus)) {
+            if (!"PENDING".equalsIgnoreCase(currentStatus) && !"APPROVED".equalsIgnoreCase(currentStatus)) {
                 conn.rollback();
-                return false;
+                return Optional.of("This request is already closed (" + currentStatus + ").");
+            }
+
+            String donorSql = "SELECT d.blood_group, d.availability_status, d.last_donation_date, u.is_active "
+                    + "FROM donors d INNER JOIN users u ON d.user_id = u.user_id WHERE d.donor_id = ? FOR UPDATE";
+            String donorBloodGroup;
+            try (PreparedStatement ps = conn.prepareStatement(donorSql)) {
+                ps.setInt(1, donorId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    Optional<String> refusal = rs.next()
+                            ? donorRefusal(rs, bloodGroup, donationDate)
+                            : Optional.of("Selected donor was not found.");
+                    if (refusal.isPresent()) {
+                        conn.rollback();
+                        return refusal;
+                    }
+                    donorBloodGroup = rs.getString("blood_group");
+                }
             }
 
             String updReqSql = "UPDATE blood_requests SET status = 'FULFILLED', donor_id = ?, admin_notes = ? WHERE request_id = ?";
@@ -235,14 +271,14 @@ public class BloodRequestDAO {
             }
 
             DonationDAO donationDAO = new DonationDAO();
-            donationDAO.insertInternal(conn, donorId, requestId, bloodGroup, unitsDonated,
+            donationDAO.insertInternal(conn, donorId, requestId, donorBloodGroup, unitsDonated,
                     donationDate, hospitalName, city, remarks, adminUserId);
 
             DonorDAO donorDAO = new DonorDAO();
             donorDAO.updateLastDonationDate(conn, donorId, donationDate);
 
             conn.commit();
-            return true;
+            return Optional.empty();
         } catch (SQLException e) {
             DBConnection.rollbackQuietly(conn);
             throw e;
@@ -255,6 +291,29 @@ public class BloodRequestDAO {
                 }
             }
         }
+    }
+
+    /** Reason the donor in the current row may not donate for this request, or empty if they may. */
+    private Optional<String> donorRefusal(ResultSet donor, String requestedGroup, Date donationDate)
+            throws SQLException {
+        String donorGroup = donor.getString("blood_group");
+        if (!donor.getBoolean("is_active")) {
+            return Optional.of("This donor's account is deactivated.");
+        }
+        if (!BloodCompatibility.canDonate(donorGroup, requestedGroup)) {
+            return Optional.of("A " + donorGroup + " donor cannot donate to a " + requestedGroup + " patient.");
+        }
+        if (!"AVAILABLE".equalsIgnoreCase(donor.getString("availability_status"))) {
+            return Optional.of("This donor is currently marked unavailable.");
+        }
+        Date last = donor.getDate("last_donation_date");
+        // abs(): the admin may log an older donation after a more recent one
+        if (last != null && Math.abs(ChronoUnit.DAYS.between(last.toLocalDate(), donationDate.toLocalDate()))
+                < Donor.ELIGIBILITY_DAYS) {
+            return Optional.of("Donations must be at least " + Donor.ELIGIBILITY_DAYS
+                    + " days apart. This donor's last donation was on " + last + ".");
+        }
+        return Optional.empty();
     }
 
     public int countAll() throws SQLException {

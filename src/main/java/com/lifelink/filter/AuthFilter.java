@@ -1,5 +1,6 @@
 package com.lifelink.filter;
 
+import com.lifelink.dao.UserDAO;
 import com.lifelink.model.User;
 import com.lifelink.util.CsrfUtil;
 
@@ -12,12 +13,15 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
 import java.io.IOException;
+import java.sql.SQLException;
 
 /**
  * Enforces session authentication and Role-Based Access Control (RBAC)
  * across /donor/*, /requester/*, /requests/*, and /admin/* routes.
  */
 public class AuthFilter implements Filter {
+
+    private final UserDAO userDAO = new UserDAO();
 
     @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
@@ -38,12 +42,22 @@ public class AuthFilter implements Filter {
             return;
         }
 
-        if (!currentUser.isActive()) {
+        // Reload the account so deactivation or deletion takes effect on the next request, not the next login
+        try {
+            currentUser = userDAO.findById(currentUser.getUserId());
+        } catch (SQLException e) {
+            throw new ServletException("Unable to verify the signed-in account.", e);
+        }
+
+        if (currentUser == null || !currentUser.isActive()) {
             session.invalidate();
             CsrfUtil.setFlash(req, "error", "Your account has been deactivated. Contact administrator.");
             res.sendRedirect(contextPath + "/auth/login");
             return;
         }
+
+        currentUser.setPasswordHash(null);
+        session.setAttribute("currentUser", currentUser);
 
         // Ensure CSRF token is present for every authenticated session
         CsrfUtil.getOrCreateToken(session);

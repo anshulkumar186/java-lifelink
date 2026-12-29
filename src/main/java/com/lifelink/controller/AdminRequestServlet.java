@@ -18,6 +18,7 @@ import java.sql.Date;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Admin controller for reviewing, approving, rejecting, and fulfilling blood requests.
@@ -82,12 +83,18 @@ public class AdminRequestServlet extends HttpServlet {
         try {
             if ("approve".equals(action)) {
                 String notes = adminNotes.isEmpty() ? "Approved by administrator. Coordinating donor match." : adminNotes;
-                requestDAO.updateStatusAndNotes(requestId, "APPROVED", notes);
-                CsrfUtil.setFlash(req, "success", "Request #" + requestId + " approved.");
+                if (requestDAO.approve(requestId, notes)) {
+                    CsrfUtil.setFlash(req, "success", "Request #" + requestId + " approved.");
+                } else {
+                    CsrfUtil.setFlash(req, "error", "Only pending requests can be approved.");
+                }
             } else if ("reject".equals(action)) {
                 String notes = adminNotes.isEmpty() ? "Request could not be approved at this time." : adminNotes;
-                requestDAO.updateStatusAndNotes(requestId, "REJECTED", notes);
-                CsrfUtil.setFlash(req, "warning", "Request #" + requestId + " rejected.");
+                if (requestDAO.reject(requestId, notes)) {
+                    CsrfUtil.setFlash(req, "warning", "Request #" + requestId + " rejected.");
+                } else {
+                    CsrfUtil.setFlash(req, "error", "Only open requests can be rejected.");
+                }
             } else if ("fulfill".equals(action)) {
                 Integer donorId = ValidationUtil.parsePositiveInt(req.getParameter("donorId"));
                 Integer unitsDonated = ValidationUtil.parseIntInRange(req.getParameter("unitsDonated"), 1, 5);
@@ -100,15 +107,15 @@ public class AdminRequestServlet extends HttpServlet {
                     CsrfUtil.setFlash(req, "error", "Donation date cannot be in the future.");
                 } else {
                     String notes = adminNotes.isEmpty() ? "Fulfilled and logged in donation history." : adminNotes;
-                    boolean ok = requestDAO.fulfillRequestWithDonation(
+                    Optional<String> refusal = requestDAO.fulfillRequestWithDonation(
                             requestId, donorId, unitsDonated, Date.valueOf(donationDate),
                             remarks.isEmpty() ? "Completed for Request #" + requestId : remarks,
                             admin.getUserId(), notes);
-                    if (ok) {
+                    if (refusal.isEmpty()) {
                         CsrfUtil.setFlash(req, "success",
                                 "Request #" + requestId + " fulfilled and donation record logged!");
                     } else {
-                        CsrfUtil.setFlash(req, "error", "Unable to fulfill this request (may already be closed).");
+                        CsrfUtil.setFlash(req, "error", "Request #" + requestId + " was not fulfilled. " + refusal.get());
                     }
                 }
             } else {
